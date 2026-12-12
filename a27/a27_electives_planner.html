@@ -225,9 +225,32 @@ const ENUM_CAP = 3000; // safety cap on enumeration
 
 // Program policy the CSV doesn't carry: HOW MANY courses of each
 // strategy_type a specialization needs. The CSV says WHICH courses are S1/S2.
+// Each specialization maps to a LIST of acceptable mixes (alternatives); meeting
+// ANY one of them satisfies it. Strategy: 3 S1 + 1 S2, OR 4 S1.
 const SPECIAL_TYPE_RULES = {
-  "Strategy": { "S1": 3, "S2": 1 }
+  "Strategy": [ { "S1": 3, "S2": 1 }, { "S1": 4 } ]
 };
+// every strategy_type that appears in any alternative of a spec's rule
+function ruleTypes(spec){
+  const alts = SPECIAL_TYPE_RULES[spec] || [];
+  return [...new Set(alts.flatMap(a => Object.keys(a)))];
+}
+// highest count of a given type any single alternative allows
+function ruleMaxFor(spec, typ){
+  return Math.max(0, ...(SPECIAL_TYPE_RULES[spec] || []).map(a => a[typ] || 0));
+}
+// cartesian product of the alternatives of every target spec that has a rule
+function ruleAlternativeChoices(targetSpecs){
+  let combos = [{}];
+  for(const spec of targetSpecs){
+    const alts = SPECIAL_TYPE_RULES[spec];
+    if(!alts) continue;
+    const next = [];
+    combos.forEach(c => alts.forEach(a => next.push({...c, [spec]: a})));
+    combos = next;
+  }
+  return combos;
+}
 
 /* =========================================================================
    FEASIBILITY CHECK (max-flow — fast, used for reference tables & quick checks)
@@ -285,8 +308,7 @@ function buildCourseOccurrences(setsData){
 }
 
 // wires one target spec's total demand into the graph — plain / type-ruled / mandatory-course-ruled
-function wireSpecDemand(g, spec){
-  const typeRule = SPECIAL_TYPE_RULES[spec];
+function wireSpecDemand(g, spec, typeRule){
   const mandRule = MANDATORY_COURSES[spec];
   if(mandRule){
     g.addEdge("MANDATORY_"+spec, "SPEC_"+spec, mandRule.length);
@@ -298,20 +320,25 @@ function wireSpecDemand(g, spec){
 }
 
 // routes a course's shared-identity node onward to the right edge for one target spec
-function routeCourseToSpec(g, courseNode, courseName, spec, typ){
-  const typeRule = SPECIAL_TYPE_RULES[spec];
+function routeCourseToSpec(g, courseNode, courseName, spec, typ, typeRule){
   const mandRule = MANDATORY_COURSES[spec];
   if(mandRule){
     if(mandRule.includes(courseName)) g.addEdge(courseNode, "MANDATORY_"+spec, 1);
     else g.addEdge(courseNode, "GENERAL_"+spec, 1);
-  } else if(typeRule && (typ in typeRule)){
-    g.addEdge(courseNode, "TYPE_"+spec+"_"+typ, 1);
+  } else if(typeRule){
+    // only types the chosen alternative uses can count; others can't be credited here
+    if(typ in typeRule) g.addEdge(courseNode, "TYPE_"+spec+"_"+typ, 1);
   } else {
     g.addEdge(courseNode, "SPEC_"+spec, 1);
   }
 }
 
+// feasible if ANY combination of per-spec alternatives can be satisfied
 function isFeasible(targetSpecsArr){
+  return ruleAlternativeChoices(targetSpecsArr).some(choice => isFeasibleWith(targetSpecsArr, choice));
+}
+
+function isFeasibleWith(targetSpecsArr, altChoice){
   const targetSpecs = new Set(targetSpecsArr);
   const g = new FlowGraph();
   const SRC="SRC", SINK="SINK";
@@ -339,11 +366,11 @@ function isFeasible(targetSpecsArr){
     if(!specsForCourse) continue;
     for(const [spec, typ] of Object.entries(specsForCourse)){
       if(!targetSpecs.has(spec)) continue;
-      routeCourseToSpec(g, "COURSE_"+cname, cname, spec, typ);
+      routeCourseToSpec(g, "COURSE_"+cname, cname, spec, typ, altChoice[spec]);
     }
   }
 
-  for(const spec of targetSpecs) wireSpecDemand(g, spec);
+  for(const spec of targetSpecs) wireSpecDemand(g, spec, altChoice[spec]);
   const flow = g.maxflow(SRC, SINK);
   return flow === REQUIRED_COURSES * targetSpecs.size;
 }
@@ -363,8 +390,7 @@ function enumerateAll(targetSpecsArr, cap = ENUM_CAP){
   const mandatoryTaken = {}; // spec -> bool, for specs with a MANDATORY_COURSES entry
   targetSpecs.forEach(s => {
     counts[s] = 0;
-    const rule = SPECIAL_TYPE_RULES[s];
-    if(rule) Object.keys(rule).forEach(t => typeCounts[s+"|"+t] = 0);
+    ruleTypes(s).forEach(t => typeCounts[s+"|"+t] = 0);
     if(MANDATORY_COURSES[s]) mandatoryTaken[s] = false;
   });
 
@@ -384,9 +410,11 @@ function enumerateAll(targetSpecsArr, cap = ENUM_CAP){
   }
 
   function typeRuleSatisfied(spec){
-    const rule = SPECIAL_TYPE_RULES[spec];
-    if(!rule) return true;
-    return Object.entries(rule).every(([t, n]) => typeCounts[spec+"|"+t] === n);
+    const alts = SPECIAL_TYPE_RULES[spec];
+    if(!alts) return true;
+    const types = ruleTypes(spec);
+    // satisfied if the counts match at least one alternative exactly (unlisted type = 0)
+    return alts.some(a => types.every(t => typeCounts[spec+"|"+t] === (a[t] || 0)));
   }
   function mandatoryRuleSatisfied(spec){
     if(!MANDATORY_COURSES[spec]) return true;
@@ -406,8 +434,9 @@ function enumerateAll(targetSpecsArr, cap = ENUM_CAP){
       } else {
         if(usedCourseNames.has(c.cname)) continue; // already used from a different set in this combination
         if(counts[c.spec] >= REQUIRED_COURSES) continue;
-        const rule = SPECIAL_TYPE_RULES[c.spec];
-        if(rule && (c.typ in rule) && typeCounts[c.spec+"|"+c.typ] >= rule[c.typ]) continue;
+        const typed = !!SPECIAL_TYPE_RULES[c.spec];
+        // a course whose type no alternative uses can't count; one over every alternative's max can't either
+        if(typed && (ruleMaxFor(c.spec, c.typ) === 0 || typeCounts[c.spec+"|"+c.typ] >= ruleMaxFor(c.spec, c.typ))) continue;
         const mand = MANDATORY_COURSES[c.spec];
         const isMandatoryCourse = mand && mand.includes(c.cname);
         if(mand && !isMandatoryCourse){
@@ -417,7 +446,7 @@ function enumerateAll(targetSpecsArr, cap = ENUM_CAP){
 
         usedCourseNames.add(c.cname);
         counts[c.spec]++;
-        if(rule && (c.typ in rule)) typeCounts[c.spec+"|"+c.typ]++;
+        if(typed) typeCounts[c.spec+"|"+c.typ]++;
         if(isMandatoryCourse) mandatoryTaken[c.spec] = true;
 
         chosen.push({ setName:c.setName, courseName:c.cname, credited:c.spec });
@@ -426,7 +455,7 @@ function enumerateAll(targetSpecsArr, cap = ENUM_CAP){
 
         usedCourseNames.delete(c.cname);
         counts[c.spec]--;
-        if(rule && (c.typ in rule)) typeCounts[c.spec+"|"+c.typ]--;
+        if(typed) typeCounts[c.spec+"|"+c.typ]--;
         if(isMandatoryCourse) mandatoryTaken[c.spec] = false;
       }
       if(results.length >= cap) return;
@@ -669,9 +698,10 @@ function renderProgramText(){
   document.querySelectorAll(".n-specs").forEach(el=> el.textContent = SPECS.length);
   document.querySelectorAll(".n-sets").forEach(el=> el.textContent = SETS.length);
   const parts = [`Built from the program's course catalog. One course per elective set; each specialization needs ${REQUIRED_COURSES} courses; a course counts toward at most one specialization.`];
-  Object.entries(SPECIAL_TYPE_RULES).forEach(([spec, rule])=>{
+  Object.entries(SPECIAL_TYPE_RULES).forEach(([spec, alts])=>{
     if(!SPECS.includes(spec)) return;
-    parts.push(`${spec} requires ` + Object.entries(rule).map(([t,n])=>`${n} ${t}-type`).join(" and ") + " courses.");
+    const mixes = alts.map(a => Object.entries(a).map(([t,n])=>`${n} ${t}-type`).join(" and "));
+    parts.push(`${spec} requires ` + mixes.join(", or ") + " courses.");
   });
   const mand = Object.entries(MANDATORY_COURSES).sort(([a],[b])=>a.localeCompare(b));
   if(mand.length){
@@ -727,9 +757,8 @@ function validateData(sets, mandatory){
   if(sets.length === 0) problems.push("no usable rows were found");
   sets.forEach(([, opts])=>opts.forEach(([, cname, specs])=>{
     Object.entries(specs).forEach(([spec, typ])=>{
-      const rule = SPECIAL_TYPE_RULES[spec];
-      if(rule && !(typ in rule)){
-        problems.push(`"${cname}" has strategy_type "${typ}" for ${spec}, but ${spec} only accepts ${Object.keys(rule).join(" or ")}`);
+      if(SPECIAL_TYPE_RULES[spec] && !ruleTypes(spec).includes(typ)){
+        problems.push(`"${cname}" has strategy_type "${typ}" for ${spec}, but ${spec} only accepts ${ruleTypes(spec).join(" or ")}`);
       }
     });
   }));
@@ -738,7 +767,7 @@ function validateData(sets, mandatory){
       problems.push(`${spec} has ${courses.length} required courses, more than its ${REQUIRED_COURSES} slots`);
     }
     if(SPECIAL_TYPE_RULES[spec]){
-      problems.push(`${spec} has a required course (${courses.join(", ")}), which can't be combined with its ${Object.keys(SPECIAL_TYPE_RULES[spec]).join("/")} rule`);
+      problems.push(`${spec} has a required course (${courses.join(", ")}), which can't be combined with its ${ruleTypes(spec).join("/")} rule`);
     }
   });
   return problems;
