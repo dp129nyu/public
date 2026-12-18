@@ -31,7 +31,7 @@
   }
   *{box-sizing:border-box;}
   body{margin:0;background:var(--parchment);color:var(--ink);font-family:var(--font-body);line-height:1.5;}
-  .wrap{max-width:1080px;margin:0 auto;padding:0 24px 80px;}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 0 80px 0;}
 
   header{background:var(--brass);color:var(--parchment);padding:40px 24px 32px;border-bottom:5px solid var(--violet-deep);}
   header .inner{max-width:1080px;margin:0 auto;}
@@ -127,7 +127,7 @@
 
   .load-error{color:var(--oxblood);}
   button:disabled{opacity:.5;cursor:not-allowed;}
-  footer{margin-top:60px;padding-top:20px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-soft);text-align:center;}
+  footer{margin-top:60px;padding-top:20px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-soft);text-align:left;}
 </style>
 </head>
 <body>
@@ -181,7 +181,10 @@
     </div>
   </section>
 
-  <footer id="footerRules">Loading course catalog…</footer>
+  <footer>
+    <p id="footerRules">Loading course catalog…</p>    
+    <p id="dislaimer"><i>Disclaimer:</i> This website is a student-created resource and is not officially authorized or distributed by the EMBA administration. Please verify all course selections and specialization plans with the EMBA program team.</p>    
+  </footer>
 </div>
 
 
