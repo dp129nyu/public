@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+<title>A27 EMBA Electives Planner</title>
+<link rel="stylesheet" href="planner.css">
+</head>
+<body data-page="courses">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+<header>
+  <div class="inner">
+    <p class="eyebrow">A27 STERN EMBA Program &middot; Specialization Planning Desk</p>
+    <h1>A27 EMBA Electives Planner from Course Selections</h1>
+    <p class="sub">Pin the courses you already know you want. This checks every pair and every 3-way combination of the program's <span class="n-specs">…</span> specializations and shows you which ones remain achievable — along with <strong>every</strong> valid way to complete each one.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="block" style="display:none;">
+    <h2>Data Source</h2>
+    <p class="section-note">Loads automatically from the published course catalog. Upload a different CSV below to override it (same four-column format: set, course, specialization, type).</p>
+    <div class="card source-card">
+      <div class="source-status" id="sourceStatus">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Loading…</span>
+      </div>
+      <div class="source-actions">
+        <label class="btn-secondary file-btn">
+          Upload CSV
+          <input type="file" id="csvUpload" accept=".csv" style="display:none;">
+        </label>
+        <button class="btn-secondary" id="reloadBtn">Reload from published source</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Course Preferences <span class="optional-tag">optional</span></h2>
+    <p class="section-note">Already know you want a specific course in a given term? Pin it here. Leave everything unselected to see what's achievable across the whole program with no constraints.</p>
+    <div class="card schedule-card">
+      <div id="scheduleGrid" class="schedule-grid"><div class="placeholder">Loading course catalog…</div></div>
+    </div>
+  </section>
+
+  <div class="action-bar">
+    <button class="btn-primary" id="generateBtn" disabled>Find Feasible Specializations</button>
+    <button class="btn-secondary" id="clearBtn" disabled>Clear All</button>
+  </div>
+
+  <section class="block">
+    <h2>Result</h2>
+    <div class="card results-card" id="results">
+      <div class="placeholder">Loading course catalog…</div>
+    </div>
+  </section>
+
+  <footer>
+    <p id="footerRules">Loading course catalog…</p>    
+    <p id="dislaimer"><i>Disclaimer:</i> This website is a student-created resource and is not officially authorized or distributed by the EMBA administration. Please verify all course selections and specialization plans with the EMBA program team.</p>    
+  </footer>
+</div>
+
+
+<script>
+  // Cohort setting: the only value that changes per cohort besides the header text below.
+  window.PLANNER_CONFIG = { csvUrl: "a27_electives.csv" };
+</script>
+<script src="planner.js"></script>
+
+</body>
+</html>
